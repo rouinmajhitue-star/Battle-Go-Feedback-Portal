@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BATTLE GO - Login & Rewards</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-auth-compat.js"></script>
+    <style>
+        .scratch-container { position: relative; width: 220px; height: 120px; margin: 0 auto; background: #ddd; border-radius: 10px; overflow: hidden; }
+        .scratch-canvas { position: absolute; top: 0; left: 0; z-index: 2; cursor: crosshair; }
+        .reward-text { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: bold; z-index: 1; background: #fff; }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans">
+
+    <div id="loginPage" class="flex flex-col items-center justify-center min-h-screen p-6">
+        <div class="bg-white p-10 rounded-3xl shadow-xl text-center w-full max-w-sm border border-gray-200">
+            <div class="bg-blue-700 w-20 h-20 rounded-full flex items-center justify-center text-white text-3xl font-bold mx-auto mb-6 shadow-lg italic">BG</div>
+            <h1 class="text-2xl font-bold text-gray-800 mb-2 italic">BATTLE GO</h1>
+            <p class="text-gray-500 mb-8 text-sm font-medium">Tournament Feedback & Rewards</p>
+            <button onclick="googleLogin()" class="w-full flex items-center justify-center space-x-3 border border-gray-300 py-3 rounded-xl hover:bg-gray-50 transition font-bold text-gray-700">
+                <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/action/google.svg" width="20">
+                <span>Login with Google</span>
+            </button>
+        </div>
+    </div>
+
+    <div id="mainDashboard" class="hidden min-h-screen pb-20">
+        <header class="bg-blue-700 p-4 flex justify-between items-center shadow-lg sticky top-0 z-50">
+            <div class="flex items-center">
+                <img id="userImg" class="w-8 h-8 rounded-full mr-2 border-2 border-white">
+                <span id="userName" class="text-white text-sm font-bold truncate max-w-[100px]"></span>
+            </div>
+            <div class="bg-yellow-400 text-blue-900 px-4 py-1 rounded-full font-black flex items-center shadow-inner">
+                <span class="mr-1">🪙</span><span id="coinCount">0</span>
+            </div>
+        </header>
+
+        <div class="max-w-md mx-auto p-4 space-y-6">
+            <div class="bg-white p-6 rounded-3xl shadow-sm border border-gray-200">
+                <h3 class="font-bold text-gray-800 text-lg mb-4">Aapka Anubhav Rate Karein</h3>
+                <div class="flex justify-between mb-6 px-2">
+                    <button onclick="setRating(1)" class="text-4xl hover:scale-125 transition">😭</button>
+                    <button onclick="setRating(3)" class="text-4xl hover:scale-125 transition">😐</button>
+                    <button onclick="setRating(5)" class="text-4xl hover:scale-125 transition">😍</button>
+                </div>
+                <textarea id="comment" class="w-full border-b-2 border-gray-100 p-2 outline-none focus:border-blue-500 mb-4 h-20 resize-none" placeholder="Battle Go ke bare mein kuch likhein..."></textarea>
+                <button onclick="checkForReward()" class="w-full bg-blue-600 text-white font-black py-4 rounded-2xl shadow-lg active:scale-95 transition">SUBMIT & GET REWARD</button>
+            </div>
+
+            <div class="bg-white p-6 rounded-3xl shadow-sm border border-gray-200">
+                <h3 class="font-bold text-gray-800 mb-4">Redeem Coins (UTR)</h3>
+                <div id="withdrawList" class="space-y-3 mb-4 text-sm"></div>
+                <button onclick="requestWithdrawal()" class="w-full border-2 border-dashed border-blue-600 text-blue-600 font-bold py-3 rounded-2xl hover:bg-blue-50 transition">Redeem 500 Coins for UTR</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="scratchModal" class="hidden fixed inset-0 bg-black/95 flex items-center justify-center z-[100] p-6">
+        <div class="bg-white p-8 rounded-[40px] text-center w-full max-w-xs shadow-2xl">
+            <h2 class="text-xl font-black mb-6 text-gray-800">Congo! You Won 🎉</h2>
+            <div class="scratch-container border-4 border-yellow-400">
+                <div class="reward-text"><span id="wonAmount">0</span> Coins</div>
+                <canvas id="scratchCanvas" class="scratch-canvas" width="220" height="120"></canvas>
+            </div>
+            <p class="text-xs text-gray-400 mt-4 italic">Poora scratch karein claim karne ke liye</p>
+            <button onclick="claimCoins()" id="claimBtn" class="hidden mt-6 bg-green-600 text-white w-full py-4 rounded-2xl font-black shadow-xl">CLAIM TO WALLET</button>
+        </div>
+    </div>
+
+    <script>
+        // --- FIREBASE CONFIG (SAME AS ADMIN) ---
+        const firebaseConfig = {
+  apiKey: "AIzaSyCecHke5uH8WSUCxCUp_6Nt6vz-y8-49Ow",
+  authDomain: "blossomverse-9jv3l.firebaseapp.com",
+  databaseURL: "https://blossomverse-9jv3l-default-rtdb.firebaseio.com",
+  projectId: "blossomverse-9jv3l",
+  storageBucket: "blossomverse-9jv3l.firebasestorage.app",
+  messagingSenderId: "70283725718",
+  appId: "1:70283725718:web:d3ad87a43e0ae502fcebb7"
+};
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+        const auth = firebase.auth();
+
+        let user = null, userCoins = 0, currentCardId = null, selectedRating = 0;
+
+        // --- 1. LOGIN LOGIC ---
+        function googleLogin() {
+            auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).then(res => {
+                user = res.user;
+                document.getElementById('loginPage').classList.add('hidden');
+                document.getElementById('mainDashboard').classList.remove('hidden');
+                document.getElementById('userName').innerText = user.displayName;
+                document.getElementById('userImg').src = user.photoURL;
+                syncUserData();
+            });
+        }
+
+        function syncUserData() {
+            db.ref('users/' + user.uid).on('value', s => {
+                userCoins = (s.val() && s.val().coins) || 0;
+                document.getElementById('coinCount').innerText = userCoins;
+                loadWithdrawals();
+            });
+        }
+
+        // --- 2. FEEDBACK & REWARD LOGIC ---
+        function setRating(r) { selectedRating = r; alert("Rating Selected: " + r + " Star"); }
+
+        async function checkForReward() {
+            if(selectedRating === 0) return alert("Pehle rating chuno bhai!");
+            const snap = await db.ref('hidden_cards').limitToFirst(1).once('value');
+            if(!snap.exists()) return alert("Sorry! Abhi koi scratch card available nahi hai. Admin ko bolo add karne!");
+            
+            snap.forEach(child => {
+                currentCardId = child.key;
+                const amt = child.val().amount;
+                document.getElementById('wonAmount').innerText = amt;
+                openScratchModal();
+            });
+        }
+
+        function openScratchModal() {
+            document.getElementById('scratchModal').classList.remove('hidden');
+            const canvas = document.getElementById('scratchCanvas');
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#C0C0C0'; ctx.fillRect(0, 0, 220, 120);
+            
+            let scratchedAmount = 0;
+            canvas.onmousemove = (e) => {
+                if(e.buttons !== 1) return;
+                ctx.globalCompositeOperation = 'destination-out';
+                ctx.beginPath(); ctx.arc(e.offsetX, e.offsetY, 20, 0, Math.PI*2); ctx.fill();
+                scratchedAmount++;
+                if(scratchedAmount > 50) document.getElementById('claimBtn').classList.remove('hidden');
+            };
+        }
+
+        function claimCoins() {
+            const win = parseInt(document.getElementById('wonAmount').innerText);
+            const comment = document.getElementById('comment').value;
+            
+            db.ref('users/' + user.uid).update({ coins: userCoins + win });
+            db.ref('feedbacks').push({ name: user.displayName, rating: selectedRating, comment: comment });
+            db.ref('hidden_cards/' + currentCardId).remove();
+            
+            alert("Mubarak ho! " + win + " Coins wallet mein add ho gaye.");
+            location.reload();
+        }
+
+        // --- 3. WITHDRAWAL LOGIC ---
+        function requestWithdrawal() {
+            if(userCoins < 500) return alert("Minimum 500 coins chahiye withdrawal ke liye!");
+            db.ref('withdrawals').push({
+                uid: user.uid,
+                name: user.displayName,
+                amount: 500,
+                status: 'pending',
+                timestamp: Date.now()
+            });
+            db.ref('users/' + user.uid).update({ coins: userCoins - 500 });
+            alert("Request sent! Admin 24 hours mein UTR bhej dega.");
+        }
+
+        function loadWithdrawals() {
+            db.ref('withdrawals').orderByChild('uid').equalTo(user.uid).on('value', snap => {
+                const list = document.getElementById('withdrawList');
+                list.innerHTML = "";
+                snap.forEach(child => {
+                    const d = child.val();
+                    list.innerHTML += `
+                        <div class="flex justify-between items-center bg-gray-50 p-3 rounded-xl border border-gray-100">
+                            <span class="font-bold text-gray-700 italic">500 Coin UTR</span>
+                            <div class="flex items-center space-x-2">
+                                <span class="text-[10px] font-bold uppercase ${d.status==='pending'?'text-orange-500':'text-green-600'}">${d.status}</span>
+                                ${d.utr ? `<button onclick="alert('Your UTR: ${d.utr}')" class="bg-blue-600 text-white px-3 py-1 rounded-lg text-[10px] font-black">VIEW UTR</button>` : ''}
+                            </div>
+                        </div>`;
+                });
+            });
+        }
+    </script>
+</body>
+</html>
